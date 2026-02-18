@@ -119,6 +119,7 @@ GLOBAL_CSS = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
 
+/* ---- Core ---- */
 .stApp {
     background: linear-gradient(170deg, #0D1117 0%, #161B22 40%, #0D1117 100%);
     font-family: 'Inter', sans-serif;
@@ -128,8 +129,52 @@ GLOBAL_CSS = """
     border-right: 1px solid #21262D;
 }
 [data-testid="stSidebar"] * { color: #C9D1D9 !important; }
+header[data-testid="stHeader"] { background: transparent; }
 
-/* Banners */
+/* ---- Reusable keyframes ---- */
+@keyframes dash-fade-in {
+    from { opacity: 0; transform: translateY(18px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes dash-fade-in-scale {
+    from { opacity: 0; transform: translateY(14px) scale(0.97); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes dash-slide-right {
+    from { opacity: 0; transform: translateX(-20px); }
+    to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes shimmer-sweep {
+    0%   { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+/* ---- Dashboard background ---- */
+.dash-bg {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 0; overflow: hidden;
+}
+.dash-bg .d-orb {
+    position: absolute; border-radius: 50%; filter: blur(100px); opacity: 0.06;
+    animation: d-orb-drift 25s ease-in-out infinite alternate;
+}
+.dash-bg .d-orb-1 { width: 500px; height: 500px; background: #4FC3F7; top: -5%; right: -5%; }
+.dash-bg .d-orb-2 { width: 400px; height: 400px; background: #00E676; bottom: 10%; left: -5%; animation-delay: -8s; }
+@keyframes d-orb-drift {
+    0%   { transform: translate(0, 0); }
+    50%  { transform: translate(30px, -20px); }
+    100% { transform: translate(-20px, 15px); }
+}
+.dash-grid {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 0;
+    background-image:
+        linear-gradient(rgba(79,195,247,0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(79,195,247,0.02) 1px, transparent 1px);
+    background-size: 80px 80px;
+}
+
+/* ---- Banners ---- */
 .safe-banner {
     background: linear-gradient(135deg, #0D3320 0%, #1B5E20 50%, #2E7D32 100%);
     color: #A5D6A7; padding: 22px 30px; border-radius: 16px;
@@ -137,6 +182,14 @@ GLOBAL_CSS = """
     margin-bottom: 1.5rem; border: 1px solid #2E7D32;
     box-shadow: 0 0 40px rgba(46,125,50,0.15);
     letter-spacing: 2px; text-transform: uppercase;
+    animation: dash-fade-in 0.8s ease-out;
+    position: relative; overflow: hidden;
+}
+.safe-banner::after {
+    content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.03), transparent);
+    background-size: 200% 100%;
+    animation: shimmer-sweep 5s linear infinite;
 }
 .alert-banner {
     background: linear-gradient(135deg, #3E0000 0%, #B71C1C 50%, #D32F2F 100%);
@@ -145,26 +198,69 @@ GLOBAL_CSS = """
     margin-bottom: 1.5rem; border: 1px solid #EF5350;
     box-shadow: 0 0 60px rgba(211,47,47,0.3);
     letter-spacing: 2px; text-transform: uppercase;
-    animation: alert-glow 2s ease-in-out infinite alternate;
+    animation: alert-entrance 0.6s ease-out, alert-glow 2s ease-in-out 0.6s infinite alternate;
+    position: relative; overflow: hidden;
+}
+.alert-banner::before {
+    content: ''; position: absolute; top: 0; left: -100%; width: 50%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.08), transparent);
+    animation: alert-flash 3s ease-in-out infinite;
+}
+@keyframes alert-entrance {
+    from { opacity: 0; transform: scale(0.95); }
+    to   { opacity: 1; transform: scale(1); }
 }
 @keyframes alert-glow {
     from { box-shadow: 0 0 30px rgba(211,47,47,0.2); }
-    to   { box-shadow: 0 0 80px rgba(211,47,47,0.5); }
+    to   { box-shadow: 0 0 80px rgba(211,47,47,0.5), 0 0 120px rgba(211,47,47,0.15); }
+}
+@keyframes alert-flash {
+    0%, 100% { left: -100%; }
+    50%      { left: 150%; }
 }
 
-/* Metrics */
+/* ---- Metrics ---- */
 [data-testid="stMetric"] {
     background: #161B22; border: 1px solid #21262D;
     border-radius: 12px; padding: 16px 20px;
+    animation: dash-fade-in-scale 0.6s ease-out both;
+    transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    position: relative; overflow: hidden;
 }
+[data-testid="stMetric"]:hover {
+    border-color: #4FC3F7;
+    box-shadow: 0 0 20px rgba(79,195,247,0.1);
+}
+[data-testid="stMetric"]::after {
+    content: ''; position: absolute; bottom: 0; left: 0;
+    width: 100%; height: 2px;
+    background: linear-gradient(90deg, #4FC3F7, #00E676);
+    opacity: 0; transition: opacity 0.3s ease;
+}
+[data-testid="stMetric"]:hover::after { opacity: 1; }
 [data-testid="stMetricLabel"] { color: #8B949E !important; font-size: 0.8rem !important; }
 [data-testid="stMetricValue"] { color: #ECEFF1 !important; }
 
-/* Analysis card */
+/* stagger the 4 metric columns */
+[data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2) [data-testid="stMetric"] { animation-delay: 0.1s; }
+[data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(3) [data-testid="stMetric"] { animation-delay: 0.2s; }
+[data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(4) [data-testid="stMetric"] { animation-delay: 0.3s; }
+[data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(5) [data-testid="stMetric"] { animation-delay: 0.4s; }
+
+/* ---- Analysis card ---- */
 .ai-analysis-card {
     background: linear-gradient(135deg, #0D1117 0%, #161B22 100%);
     border: 1px solid #FFD600; border-radius: 16px; padding: 28px;
     box-shadow: 0 0 30px rgba(255,214,0,0.08);
+    animation: dash-fade-in-scale 0.7s ease-out 0.2s both;
+    position: relative; overflow: hidden;
+}
+.ai-analysis-card::before {
+    content: ''; position: absolute; top: 0; left: 0;
+    width: 100%; height: 2px;
+    background: linear-gradient(90deg, transparent, #FFD600, #FF6B6B, transparent);
+    background-size: 200% 100%;
+    animation: shimmer-sweep 4s linear infinite;
 }
 .ai-analysis-card h4 {
     color: #FFD600; margin: 0 0 6px 0; font-size: 0.8rem;
@@ -173,51 +269,146 @@ GLOBAL_CSS = """
 .ai-analysis-card .risk-badge {
     display: inline-block; padding: 4px 14px; border-radius: 20px;
     font-weight: 700; font-size: 0.75rem; letter-spacing: 1px; margin-bottom: 12px;
+    animation: badge-pulse 2s ease-in-out infinite;
 }
-.risk-CRITICAL { background: #B71C1C; color: #FFCDD2; }
-.risk-HIGH     { background: #E65100; color: #FFE0B2; }
+@keyframes badge-pulse {
+    0%, 100% { transform: scale(1); }
+    50%      { transform: scale(1.05); }
+}
+.risk-CRITICAL { background: #B71C1C; color: #FFCDD2; box-shadow: 0 0 12px rgba(183,28,28,0.4); }
+.risk-HIGH     { background: #E65100; color: #FFE0B2; box-shadow: 0 0 12px rgba(230,81,0,0.3); }
 .risk-MEDIUM   { background: #F9A825; color: #1a1a1a; }
 .ai-analysis-card .explanation { color: #C9D1D9; line-height: 1.7; font-size: 0.95rem; }
 .ai-analysis-card .recommendation {
     margin-top: 16px; padding: 14px; background: rgba(255,214,0,0.06);
     border-left: 3px solid #FFD600; border-radius: 0 8px 8px 0;
     color: #FFF9C4; font-size: 0.88rem;
+    animation: rec-slide-in 0.5s ease-out 0.8s both;
+}
+@keyframes rec-slide-in {
+    from { opacity: 0; transform: translateX(-10px); }
+    to   { opacity: 1; transform: translateX(0); }
 }
 
-/* SMS */
+/* ---- SMS box ---- */
 .sms-box {
     background: #0D1117; color: #00E676; padding: 24px;
     border-radius: 16px; font-family: 'Courier New', monospace;
     border: 1px solid #00E676; font-size: 0.85rem; line-height: 1.6;
     box-shadow: 0 0 30px rgba(0,230,118,0.08);
     position: relative; overflow: hidden;
+    animation: dash-fade-in-scale 0.7s ease-out 0.4s both;
 }
 .sms-box::before {
     content: "SMS"; position: absolute; top: 8px; right: 12px;
     font-size: 0.65rem; color: #00E676; opacity: 0.4;
     letter-spacing: 2px; font-weight: 700;
 }
+.sms-box::after {
+    content: ''; position: absolute; top: 0; left: 0;
+    width: 100%; height: 1px;
+    background: linear-gradient(90deg, transparent, #00E676, transparent);
+    background-size: 200% 100%;
+    animation: shimmer-sweep 3s linear infinite;
+}
 
-/* Story */
+/* ---- Story card ---- */
 .story-card {
     background: linear-gradient(135deg, #1A1A2E 0%, #16213E 100%);
     border: 1px solid #0F3460; border-radius: 16px;
     padding: 24px 28px; margin-bottom: 1.5rem;
     box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+    animation: dash-slide-right 0.7s ease-out;
+    position: relative; overflow: hidden;
+}
+.story-card::before {
+    content: ''; position: absolute; top: 0; left: 0;
+    width: 3px; height: 100%;
+    background: linear-gradient(180deg, #E94560, #4FC3F7);
+    border-radius: 3px 0 0 3px;
+    animation: story-bar-grow 0.8s ease-out 0.3s both;
+}
+@keyframes story-bar-grow {
+    from { height: 0; }
+    to   { height: 100%; }
 }
 .story-card .label {
     color: #E94560; font-size: 0.7rem; font-weight: 700;
     text-transform: uppercase; letter-spacing: 3px; margin-bottom: 8px;
+    padding-left: 8px;
 }
-.story-card .text { color: #A5B4C4; font-size: 0.95rem; line-height: 1.7; }
+.story-card .text {
+    color: #A5B4C4; font-size: 0.95rem; line-height: 1.7;
+    padding-left: 8px;
+}
 
+/* ---- Section headers ---- */
 .section-header {
     color: #ECEFF1; font-size: 1rem; font-weight: 600;
     margin: 1.5rem 0 0.8rem 0; letter-spacing: 0.5px;
+    animation: dash-fade-in 0.5s ease-out;
+    position: relative; display: inline-block;
+    padding-bottom: 6px;
+}
+.section-header::after {
+    content: ''; position: absolute; bottom: 0; left: 0;
+    width: 40px; height: 2px;
+    background: linear-gradient(90deg, #4FC3F7, transparent);
+    border-radius: 2px;
 }
 
-/* Hide default streamlit header/footer */
-header[data-testid="stHeader"] { background: transparent; }
+/* ---- Chart containers ---- */
+[data-testid="stPlotlyChart"] {
+    animation: dash-fade-in-scale 0.8s ease-out 0.3s both;
+    border-radius: 16px;
+    overflow: hidden;
+}
+
+/* ---- Sidebar animations ---- */
+[data-testid="stSidebar"] [data-testid="stButton"] button {
+    transition: all 0.3s ease;
+}
+[data-testid="stSidebar"] [data-testid="stButton"] button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+}
+
+/* ---- Live status dot ---- */
+.live-dot {
+    display: inline-block; width: 8px; height: 8px;
+    border-radius: 50%; background: #00E676;
+    margin-right: 6px; vertical-align: middle;
+    animation: live-blink 2s ease-in-out infinite;
+}
+.live-dot.alert { background: #FF1744; }
+@keyframes live-blink {
+    0%, 100% { opacity: 1; box-shadow: 0 0 4px currentColor; }
+    50%      { opacity: 0.4; box-shadow: 0 0 8px currentColor; }
+}
+
+/* ---- Notification cards in expander ---- */
+.notif-card {
+    background: #161B22; padding: 10px 14px; border-radius: 8px;
+    margin-bottom: 6px; font-size: 0.78rem; border: 1px solid #21262D;
+    transition: border-color 0.2s ease;
+    animation: dash-fade-in 0.4s ease-out both;
+}
+.notif-card:hover { border-color: #4FC3F7; }
+
+/* ---- Trusted circle items ---- */
+.tc-item {
+    font-size: 0.82rem; color: #C9D1D9; margin-bottom: 6px;
+    padding: 6px 8px; border-radius: 6px;
+    transition: background 0.2s ease;
+}
+.tc-item:hover { background: rgba(79,195,247,0.06); }
+
+/* ---- Footer ---- */
+.dash-footer {
+    text-align: center; padding: 30px 0 10px 0;
+    color: #21262D; font-size: 0.75rem;
+    animation: dash-fade-in 0.5s ease-out 1s both;
+}
 </style>
 """
 
@@ -1190,6 +1381,13 @@ def render_dashboard() -> None:
 
     # ---- Main area ---------------------------------------------------------
 
+    # Dashboard background
+    st.markdown(
+        '<div class="dash-bg"><div class="d-orb d-orb-1"></div><div class="d-orb d-orb-2"></div></div>'
+        '<div class="dash-grid"></div>',
+        unsafe_allow_html=True,
+    )
+
     summary = api_get(API["dashboard"])
     if not summary:
         st.warning("Could not load dashboard data.")
@@ -1202,22 +1400,24 @@ def render_dashboard() -> None:
         st.session_state.pop("show_animation", None)
         placeholder = st.empty()
         scan_messages = [
-            "Incoming transaction detected...",
-            "Running statistical outlier analysis (Z-score)...",
-            "Scanning merchant name against threat keyword database...",
-            "Cross-referencing spending baseline (30-day history)...",
-            "ANOMALY DETECTED \u2014 Escalating to threat assessment...",
+            ("Incoming transaction detected...", "#4FC3F7", "&#x1F4E1;"),
+            ("Running statistical outlier analysis (Z-score)...", "#4FC3F7", "&#x1F4CA;"),
+            ("Scanning merchant name against threat keyword database...", "#FFD600", "&#x1F50D;"),
+            ("Cross-referencing spending baseline (30-day history)...", "#FFD600", "&#x1F9E0;"),
+            ("ANOMALY DETECTED \u2014 Escalating to threat assessment...", "#FF1744", "&#x1F6A8;"),
         ]
-        for i, msg in enumerate(scan_messages):
-            color = "#FF1744" if i == len(scan_messages) - 1 else "#4FC3F7"
+        for i, (msg, color, icon) in enumerate(scan_messages):
+            pct = (i + 1) * 20
             placeholder.markdown(
                 f"<div style='background:#0D1117; border:1px solid {color}; border-radius:12px; "
                 f"padding:18px 24px; font-family:monospace; color:{color}; font-size:0.9rem; "
-                f"box-shadow: 0 0 20px {color}33;'>"
-                f"&#x1F50D; <strong>[SCAN {i+1}/5]</strong> {msg}</div>",
+                f"box-shadow: 0 0 30px {color}33; position:relative; overflow:hidden;'>"
+                f"<div style='position:absolute; bottom:0; left:0; height:2px; "
+                f"background:{color}; width:{pct}%; transition:width 0.5s ease;'></div>"
+                f"{icon} <strong>[SCAN {i+1}/5]</strong> {msg}</div>",
                 unsafe_allow_html=True,
             )
-            time.sleep(0.6)
+            time.sleep(0.55)
         time.sleep(0.3)
         placeholder.empty()
 
@@ -1227,6 +1427,7 @@ def render_dashboard() -> None:
         risk = alert["risk_level"] if alert else "HIGH"
         st.markdown(
             f'<div class="alert-banner">'
+            f'<span class="live-dot alert"></span>'
             f'&#x1F6A8; THREAT DETECTED &mdash; Risk Level: {risk} &#x1F6A8;'
             f'</div>',
             unsafe_allow_html=True,
@@ -1234,6 +1435,7 @@ def render_dashboard() -> None:
     else:
         st.markdown(
             '<div class="safe-banner">'
+            '<span class="live-dot"></span>'
             '&#x2714; All Clear &mdash; No Anomalies Detected'
             '</div>',
             unsafe_allow_html=True,
@@ -1334,10 +1536,10 @@ def render_dashboard() -> None:
             all_notifs = api_get(API["notifications"]) or []
             if len(all_notifs) > 1:
                 with st.expander(f"All notifications ({len(all_notifs)})"):
-                    for n in all_notifs:
+                    for idx, n in enumerate(reversed(all_notifs)):
+                        delay = min(idx * 0.1, 0.5)
                         st.markdown(
-                            f"<div style='background:#161B22; padding:10px 14px; border-radius:8px; "
-                            f"margin-bottom:6px; font-size:0.78rem; border:1px solid #21262D;'>"
+                            f"<div class='notif-card' style='animation-delay:{delay}s;'>"
                             f"<span style='color:#4FC3F7;'>{n['recipient']['name']}</span> "
                             f"<span style='color:#586069;'>({n['recipient']['relation']})</span>"
                             f"<br><span style='color:#8B949E; font-family:monospace; font-size:0.72rem;'>"
@@ -1356,7 +1558,7 @@ def render_dashboard() -> None:
                 for g in profile.get("trusted_circle", []):
                     icon = "&#x1F534;" if g.get("is_primary") else "&#x1F535;"
                     st.markdown(
-                        f"<div style='font-size:0.82rem; color:#C9D1D9; margin-bottom:4px;'>"
+                        f"<div class='tc-item'>"
                         f"{icon} <strong>{g['name']}</strong> "
                         f"<span style='color:#586069;'>&middot; {g['relation']}</span></div>",
                         unsafe_allow_html=True,
@@ -1400,7 +1602,7 @@ def render_dashboard() -> None:
         st.dataframe(styled, use_container_width=True, height=400)
 
     st.markdown(
-        "<div style='text-align:center; padding:30px 0 10px 0; color:#30363D; font-size:0.75rem;'>"
+        '<div class="dash-footer">'
         "Neuro-Finance Guardian &middot; Hackathon MVP &middot; All data is synthetic"
         "</div>",
         unsafe_allow_html=True,
