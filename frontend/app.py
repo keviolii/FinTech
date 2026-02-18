@@ -1,0 +1,1002 @@
+"""Streamlit dashboard — consumes the Neuro-Finance Guardian REST API.
+
+Three-screen flow:
+    1. Landing page (product intro)
+    2. Login / Register
+    3. Dashboard (the existing monitoring UI)
+
+Run:
+    streamlit run frontend/app.py
+"""
+
+from __future__ import annotations
+
+import time
+
+import pandas as pd
+import plotly.graph_objects as go
+import requests
+import streamlit as st
+
+# ---------------------------------------------------------------------------
+# Config
+# ---------------------------------------------------------------------------
+
+API_BASE = "http://localhost:8000"
+API = {
+    "dashboard": f"{API_BASE}/api/v1/dashboard",
+    "transactions": f"{API_BASE}/api/v1/transactions",
+    "alerts": f"{API_BASE}/api/v1/alerts",
+    "notifications": f"{API_BASE}/api/v1/notifications",
+    "profile": f"{API_BASE}/api/v1/profile",
+    "simulate": f"{API_BASE}/api/v1/simulate",
+    "reset": f"{API_BASE}/api/v1/reset",
+    "health": f"{API_BASE}/health",
+    "register": f"{API_BASE}/api/v1/auth/register",
+    "login": f"{API_BASE}/api/v1/auth/login",
+    "verify": f"{API_BASE}/api/v1/auth/verify",
+}
+
+SCENARIO_LABELS: dict[str, str] = {
+    "coerced_transfer": "Coerced Transfer (Tech-Support Scam)",
+    "casino_withdrawal": "Casino Withdrawal",
+    "gift_card_scam": "Gift Card Scam",
+    "romance_scam": "Romance Scam (Int'l Wire)",
+    "duplicate_charge": "Duplicate Charge",
+}
+
+SCENARIO_STORIES: dict[str, str] = {
+    "coerced_transfer": (
+        "Margaret receives a pop-up claiming her computer is infected. "
+        "A caller posing as 'Windows Support' pressures her into wiring $4,999 "
+        "to 'fix' the issue \u2014 just under the federal reporting threshold."
+    ),
+    "casino_withdrawal": (
+        "A new 'friend' from the senior center drives Margaret to a casino "
+        "and encourages her to withdraw $2,500 \u2014 20x her normal discretionary spend."
+    ),
+    "gift_card_scam": (
+        "Margaret is told she's won a prize but must pay 'taxes' via gift cards. "
+        "She purchases $3,000 in cards at a retailer she's never visited."
+    ),
+    "romance_scam": (
+        "After weeks of online messaging, a person Margaret has never met in person "
+        "convinces her to wire $7,500 internationally to cover a 'medical emergency'."
+    ),
+    "duplicate_charge": (
+        "A skimming device at a local diner copies Margaret's card. "
+        "A duplicate charge appears within hours of the original."
+    ),
+}
+
+RISK_COLORS = {
+    "CRITICAL": "#FF1744",
+    "HIGH": "#FF9100",
+    "MEDIUM": "#FFD600",
+    "LOW": "#69F0AE",
+    "NONE": "#B0BEC5",
+}
+
+# ---------------------------------------------------------------------------
+# API helpers
+# ---------------------------------------------------------------------------
+
+def api_get(url: str, stop_on_fail: bool = True) -> dict | list | None:
+    try:
+        resp = requests.get(url, timeout=5)
+        resp.raise_for_status()
+        return resp.json()
+    except requests.ConnectionError:
+        if stop_on_fail:
+            st.error("Cannot reach the API. Is the backend running on port 8000?")
+            st.stop()
+        return None
+    except requests.HTTPError:
+        return None
+
+
+def api_post(url: str, json_body: dict | None = None) -> dict | None:
+    try:
+        resp = requests.post(url, json=json_body, timeout=5)
+        resp.raise_for_status()
+        return resp.json()
+    except requests.ConnectionError:
+        st.error("Cannot reach the API. Is the backend running on port 8000?")
+        st.stop()
+    except requests.HTTPError as exc:
+        try:
+            detail = exc.response.json().get("detail", str(exc))
+        except Exception:
+            detail = str(exc)
+        return {"error": detail}
+
+
+# ---------------------------------------------------------------------------
+# Global CSS — dark fintech theme
+# ---------------------------------------------------------------------------
+
+GLOBAL_CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+
+.stApp {
+    background: linear-gradient(170deg, #0D1117 0%, #161B22 40%, #0D1117 100%);
+    font-family: 'Inter', sans-serif;
+}
+[data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #161B22 0%, #0D1117 100%);
+    border-right: 1px solid #21262D;
+}
+[data-testid="stSidebar"] * { color: #C9D1D9 !important; }
+
+/* Banners */
+.safe-banner {
+    background: linear-gradient(135deg, #0D3320 0%, #1B5E20 50%, #2E7D32 100%);
+    color: #A5D6A7; padding: 22px 30px; border-radius: 16px;
+    text-align: center; font-size: 1.1rem; font-weight: 600;
+    margin-bottom: 1.5rem; border: 1px solid #2E7D32;
+    box-shadow: 0 0 40px rgba(46,125,50,0.15);
+    letter-spacing: 2px; text-transform: uppercase;
+}
+.alert-banner {
+    background: linear-gradient(135deg, #3E0000 0%, #B71C1C 50%, #D32F2F 100%);
+    color: #FFCDD2; padding: 22px 30px; border-radius: 16px;
+    text-align: center; font-size: 1.1rem; font-weight: 700;
+    margin-bottom: 1.5rem; border: 1px solid #EF5350;
+    box-shadow: 0 0 60px rgba(211,47,47,0.3);
+    letter-spacing: 2px; text-transform: uppercase;
+    animation: alert-glow 2s ease-in-out infinite alternate;
+}
+@keyframes alert-glow {
+    from { box-shadow: 0 0 30px rgba(211,47,47,0.2); }
+    to   { box-shadow: 0 0 80px rgba(211,47,47,0.5); }
+}
+
+/* Metrics */
+[data-testid="stMetric"] {
+    background: #161B22; border: 1px solid #21262D;
+    border-radius: 12px; padding: 16px 20px;
+}
+[data-testid="stMetricLabel"] { color: #8B949E !important; font-size: 0.8rem !important; }
+[data-testid="stMetricValue"] { color: #ECEFF1 !important; }
+
+/* Analysis card */
+.ai-analysis-card {
+    background: linear-gradient(135deg, #0D1117 0%, #161B22 100%);
+    border: 1px solid #FFD600; border-radius: 16px; padding: 28px;
+    box-shadow: 0 0 30px rgba(255,214,0,0.08);
+}
+.ai-analysis-card h4 {
+    color: #FFD600; margin: 0 0 6px 0; font-size: 0.8rem;
+    text-transform: uppercase; letter-spacing: 3px;
+}
+.ai-analysis-card .risk-badge {
+    display: inline-block; padding: 4px 14px; border-radius: 20px;
+    font-weight: 700; font-size: 0.75rem; letter-spacing: 1px; margin-bottom: 12px;
+}
+.risk-CRITICAL { background: #B71C1C; color: #FFCDD2; }
+.risk-HIGH     { background: #E65100; color: #FFE0B2; }
+.risk-MEDIUM   { background: #F9A825; color: #1a1a1a; }
+.ai-analysis-card .explanation { color: #C9D1D9; line-height: 1.7; font-size: 0.95rem; }
+.ai-analysis-card .recommendation {
+    margin-top: 16px; padding: 14px; background: rgba(255,214,0,0.06);
+    border-left: 3px solid #FFD600; border-radius: 0 8px 8px 0;
+    color: #FFF9C4; font-size: 0.88rem;
+}
+
+/* SMS */
+.sms-box {
+    background: #0D1117; color: #00E676; padding: 24px;
+    border-radius: 16px; font-family: 'Courier New', monospace;
+    border: 1px solid #00E676; font-size: 0.85rem; line-height: 1.6;
+    box-shadow: 0 0 30px rgba(0,230,118,0.08);
+    position: relative; overflow: hidden;
+}
+.sms-box::before {
+    content: "SMS"; position: absolute; top: 8px; right: 12px;
+    font-size: 0.65rem; color: #00E676; opacity: 0.4;
+    letter-spacing: 2px; font-weight: 700;
+}
+
+/* Story */
+.story-card {
+    background: linear-gradient(135deg, #1A1A2E 0%, #16213E 100%);
+    border: 1px solid #0F3460; border-radius: 16px;
+    padding: 24px 28px; margin-bottom: 1.5rem;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+}
+.story-card .label {
+    color: #E94560; font-size: 0.7rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 3px; margin-bottom: 8px;
+}
+.story-card .text { color: #A5B4C4; font-size: 0.95rem; line-height: 1.7; }
+
+.section-header {
+    color: #ECEFF1; font-size: 1rem; font-weight: 600;
+    margin: 1.5rem 0 0.8rem 0; letter-spacing: 0.5px;
+}
+
+/* Hide default streamlit header/footer */
+header[data-testid="stHeader"] { background: transparent; }
+</style>
+"""
+
+
+# ╔═════════════════════════════════════════════════════════════════════════╗
+# ║  PAGE 1 — LANDING                                                      ║
+# ╚═════════════════════════════════════════════════════════════════════════╝
+
+LANDING_CSS = """
+<style>
+.landing-hero {
+    text-align: center;
+    padding: 60px 20px 40px 20px;
+}
+.landing-hero .logo {
+    font-size: 4.5rem;
+    margin-bottom: 12px;
+    filter: drop-shadow(0 0 30px rgba(79,195,247,0.4));
+}
+.landing-hero h1 {
+    font-size: 2.8rem;
+    font-weight: 800;
+    background: linear-gradient(135deg, #4FC3F7 0%, #00E676 50%, #FFD600 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin: 0 0 8px 0;
+    letter-spacing: -0.5px;
+}
+.landing-hero .tagline {
+    font-size: 1.15rem;
+    color: #8B949E;
+    max-width: 600px;
+    margin: 0 auto 40px auto;
+    line-height: 1.6;
+}
+.feature-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+    max-width: 900px;
+    margin: 0 auto 50px auto;
+    padding: 0 20px;
+}
+.feature-card {
+    background: linear-gradient(135deg, #161B22 0%, #1C2333 100%);
+    border: 1px solid #21262D;
+    border-radius: 16px;
+    padding: 28px 24px;
+    text-align: center;
+    transition: transform 0.2s, border-color 0.2s;
+}
+.feature-card:hover {
+    transform: translateY(-4px);
+    border-color: #4FC3F7;
+}
+.feature-card .icon { font-size: 2rem; margin-bottom: 12px; }
+.feature-card h3 {
+    color: #ECEFF1; font-size: 1rem; font-weight: 600;
+    margin: 0 0 8px 0;
+}
+.feature-card p {
+    color: #8B949E; font-size: 0.82rem; line-height: 1.5; margin: 0;
+}
+.stat-row {
+    display: flex;
+    justify-content: center;
+    gap: 50px;
+    margin: 0 auto 50px auto;
+}
+.stat-item {
+    text-align: center;
+}
+.stat-item .number {
+    font-size: 2.2rem; font-weight: 800; color: #4FC3F7;
+}
+.stat-item .label {
+    font-size: 0.75rem; color: #586069;
+    text-transform: uppercase; letter-spacing: 2px; margin-top: 4px;
+}
+.trust-banner {
+    text-align: center; padding: 20px;
+    margin: 0 auto 30px auto; max-width: 700px;
+}
+.trust-banner p {
+    color: #586069; font-size: 0.78rem; line-height: 1.6;
+}
+.trust-banner .shields {
+    color: #4FC3F7; font-size: 0.7rem; letter-spacing: 1px;
+    margin-top: 10px;
+}
+</style>
+"""
+
+
+def render_landing_page() -> None:
+    st.markdown(LANDING_CSS, unsafe_allow_html=True)
+
+    st.markdown(
+        """
+        <div class="landing-hero">
+            <div class="logo">&#x1F9E0;</div>
+            <h1>Neuro-Finance Guardian</h1>
+            <div class="tagline">
+                AI-powered financial protection for vulnerable adults.
+                We detect exploitation patterns before they drain a lifetime of savings.
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(
+        """
+        <div class="stat-row">
+            <div class="stat-item">
+                <div class="number">$36.5B</div>
+                <div class="label">Lost to elder fraud yearly</div>
+            </div>
+            <div class="stat-item">
+                <div class="number">1 in 5</div>
+                <div class="label">Seniors targeted annually</div>
+            </div>
+            <div class="stat-item">
+                <div class="number">&lt;4%</div>
+                <div class="label">Cases reported to authorities</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(
+        """
+        <div class="feature-grid">
+            <div class="feature-card">
+                <div class="icon">&#x1F50D;</div>
+                <h3>Pattern Detection</h3>
+                <p>Z-score statistical analysis combined with a keyword threat engine
+                flags transactions that deviate from established behavior.</p>
+            </div>
+            <div class="feature-card">
+                <div class="icon">&#x1F6E1;&#xFE0F;</div>
+                <h3>Trusted Circle</h3>
+                <p>Instant SMS and email alerts to family members and financial
+                advisors the moment suspicious activity is detected.</p>
+            </div>
+            <div class="feature-card">
+                <div class="icon">&#x1F9E0;</div>
+                <h3>Cognitive Modeling</h3>
+                <p>Behavioral baselines adapt over time. The system recognizes when
+                spending patterns suggest cognitive decline or external coercion.</p>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(
+        """
+        <div class="trust-banner">
+            <p>All passwords are hashed with bcrypt (cost factor 12). Authentication
+            tokens use signed JWTs. Your data never leaves the platform.</p>
+            <div class="shields">
+                &#x1F512; BCRYPT ENCRYPTED &nbsp;&middot;&nbsp;
+                &#x1F510; JWT AUTHENTICATED &nbsp;&middot;&nbsp;
+                &#x1F6E1;&#xFE0F; SOC-2 READY ARCHITECTURE
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    _, center, _ = st.columns([1, 2, 1])
+    with center:
+        if st.button("Get Started", use_container_width=True, type="primary"):
+            st.session_state["page"] = "auth"
+            st.rerun()
+
+        st.markdown(
+            "<div style='text-align:center; margin-top:12px;'>"
+            "<span style='color:#586069; font-size:0.8rem;'>Already have an account? </span>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+        if st.button("Sign In", use_container_width=True):
+            st.session_state["page"] = "auth"
+            st.session_state["auth_tab"] = "Sign In"
+            st.rerun()
+
+
+# ╔═════════════════════════════════════════════════════════════════════════╗
+# ║  PAGE 2 — AUTH (Login / Register)                                       ║
+# ╚═════════════════════════════════════════════════════════════════════════╝
+
+AUTH_CSS = """
+<style>
+.auth-header {
+    text-align: center; padding: 40px 0 30px 0;
+}
+.auth-header .logo { font-size: 3rem; margin-bottom: 8px;
+    filter: drop-shadow(0 0 20px rgba(79,195,247,0.3)); }
+.auth-header h2 {
+    color: #ECEFF1; font-size: 1.6rem; font-weight: 700; margin: 0 0 6px 0;
+}
+.auth-header p { color: #586069; font-size: 0.85rem; }
+.auth-container {
+    max-width: 420px; margin: 0 auto;
+    background: #161B22; border: 1px solid #21262D;
+    border-radius: 16px; padding: 32px;
+}
+.demo-creds {
+    background: #0D1117; border: 1px solid #21262D; border-radius: 10px;
+    padding: 14px 18px; margin-top: 16px; font-size: 0.78rem;
+    color: #8B949E; line-height: 1.6;
+}
+.demo-creds strong { color: #4FC3F7; }
+.security-note {
+    text-align: center; margin-top: 20px; padding: 12px;
+    font-size: 0.72rem; color: #484F58;
+}
+</style>
+"""
+
+
+def render_auth_page() -> None:
+    st.markdown(AUTH_CSS, unsafe_allow_html=True)
+
+    st.markdown(
+        """
+        <div class="auth-header">
+            <div class="logo">&#x1F9E0;</div>
+            <h2>Neuro-Finance Guardian</h2>
+            <p>Protect the ones who protected you</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    _, center, _ = st.columns([1, 1.5, 1])
+    with center:
+        default_tab = st.session_state.get("auth_tab", "Sign In")
+        tab_signin, tab_register = st.tabs(["Sign In", "Create Account"])
+
+        with tab_signin:
+            with st.form("login_form"):
+                email = st.text_input("Email", placeholder="you@example.com")
+                password = st.text_input("Password", type="password", placeholder="Enter your password")
+                submitted = st.form_submit_button("Sign In", use_container_width=True, type="primary")
+
+                if submitted:
+                    if not email or not password:
+                        st.error("Please fill in all fields.")
+                    else:
+                        result = api_post(API["login"], {"email": email, "password": password})
+                        if result and "error" not in result:
+                            st.session_state["authenticated"] = True
+                            st.session_state["token"] = result["token"]
+                            st.session_state["user_name"] = result["full_name"]
+                            st.session_state["user_email"] = result["email"]
+                            st.session_state["user_role"] = result["role"]
+                            st.session_state["page"] = "dashboard"
+                            st.rerun()
+                        else:
+                            st.error(result.get("error", "Invalid credentials") if result else "Login failed")
+
+            st.markdown(
+                '<div class="demo-creds">'
+                "<strong>Demo accounts:</strong><br>"
+                "Guardian: <code>sarah@guardian.demo</code> / <code>demo1234</code><br>"
+                "Admin: <code>admin@guardian.demo</code> / <code>admin1234</code>"
+                "</div>",
+                unsafe_allow_html=True,
+            )
+
+        with tab_register:
+            with st.form("register_form"):
+                reg_name = st.text_input("Full Name", placeholder="Jane Doe")
+                reg_email = st.text_input("Email", placeholder="you@example.com", key="reg_email")
+                reg_password = st.text_input(
+                    "Password", type="password", placeholder="Min. 6 characters", key="reg_pass"
+                )
+                reg_confirm = st.text_input(
+                    "Confirm Password", type="password", placeholder="Re-enter password", key="reg_confirm"
+                )
+                reg_submitted = st.form_submit_button(
+                    "Create Account", use_container_width=True, type="primary"
+                )
+
+                if reg_submitted:
+                    if not reg_name or not reg_email or not reg_password:
+                        st.error("Please fill in all fields.")
+                    elif len(reg_password) < 6:
+                        st.error("Password must be at least 6 characters.")
+                    elif reg_password != reg_confirm:
+                        st.error("Passwords do not match.")
+                    else:
+                        result = api_post(
+                            API["register"],
+                            {"email": reg_email, "password": reg_password, "full_name": reg_name},
+                        )
+                        if result and "error" not in result:
+                            st.session_state["authenticated"] = True
+                            st.session_state["token"] = result["token"]
+                            st.session_state["user_name"] = result["full_name"]
+                            st.session_state["user_email"] = result["email"]
+                            st.session_state["user_role"] = result["role"]
+                            st.session_state["page"] = "dashboard"
+                            st.rerun()
+                        else:
+                            st.error(result.get("error", "Registration failed") if result else "Registration failed")
+
+        st.markdown(
+            '<div class="security-note">'
+            "&#x1F512; Passwords are hashed with bcrypt and never stored in plaintext.<br>"
+            "Sessions are secured with signed JWT tokens."
+            "</div>",
+            unsafe_allow_html=True,
+        )
+
+        if st.button("Back to Home", use_container_width=True):
+            st.session_state["page"] = "landing"
+            st.rerun()
+
+
+# ╔═════════════════════════════════════════════════════════════════════════╗
+# ║  PAGE 3 — DASHBOARD                                                    ║
+# ╚═════════════════════════════════════════════════════════════════════════╝
+
+def build_risk_gauge(score: int, label: str) -> go.Figure:
+    if score >= 80:
+        bar_color = "#FF1744"
+    elif score >= 55:
+        bar_color = "#FF9100"
+    elif score >= 30:
+        bar_color = "#FFD600"
+    else:
+        bar_color = "#00E676"
+
+    fig = go.Figure(go.Indicator(
+        mode="gauge+number",
+        value=score,
+        number={"suffix": "", "font": {"size": 48, "color": "white"}},
+        title={"text": label, "font": {"size": 14, "color": "#90A4AE"}},
+        gauge={
+            "axis": {"range": [0, 100], "tickwidth": 0, "tickcolor": "rgba(0,0,0,0)"},
+            "bar": {"color": bar_color, "thickness": 0.75},
+            "bgcolor": "#263238",
+            "borderwidth": 0,
+            "steps": [
+                {"range": [0, 25], "color": "#1B5E20"},
+                {"range": [25, 50], "color": "#33691E"},
+                {"range": [50, 75], "color": "#E65100"},
+                {"range": [75, 100], "color": "#B71C1C"},
+            ],
+            "threshold": {
+                "line": {"color": "white", "width": 3},
+                "thickness": 0.8,
+                "value": score,
+            },
+        },
+    ))
+    fig.update_layout(
+        height=220,
+        margin=dict(l=30, r=30, t=40, b=10),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font={"color": "white"},
+    )
+    return fig
+
+
+def build_spending_timeline(transactions: list[dict]) -> go.Figure:
+    df = pd.DataFrame(transactions)
+    df["timestamp"] = pd.to_datetime(df["timestamp"])
+    df = df.sort_values("timestamp")
+
+    fig = go.Figure()
+
+    normal = df[df["risk_level"] == "NONE"]
+    if not normal.empty:
+        fig.add_trace(go.Scatter(
+            x=normal["timestamp"], y=normal["amount"],
+            mode="markers+lines", name="Normal",
+            marker=dict(size=8, color="#4FC3F7", opacity=0.7),
+            line=dict(color="#4FC3F7", width=1, dash="dot"),
+            hovertemplate="<b>%{customdata[0]}</b><br>$%{y:,.2f}<br>%{x}<extra></extra>",
+            customdata=normal[["merchant"]].values,
+        ))
+
+    flagged = df[df["risk_level"] != "NONE"]
+    if not flagged.empty:
+        colors = [RISK_COLORS.get(r, "#FF1744") for r in flagged["risk_level"]]
+        fig.add_trace(go.Scatter(
+            x=flagged["timestamp"], y=flagged["amount"],
+            mode="markers", name="Flagged",
+            marker=dict(size=18, color=colors, symbol="x", line=dict(width=2, color="white")),
+            hovertemplate="<b>%{customdata[0]}</b><br>$%{y:,.2f}<br>Risk: %{customdata[1]}<extra></extra>",
+            customdata=flagged[["merchant", "risk_level"]].values,
+        ))
+
+    fig.update_layout(
+        title=dict(text="Spending Pattern Timeline", font=dict(size=16, color="#ECEFF1")),
+        xaxis=dict(title="", gridcolor="#37474F", zerolinecolor="#37474F", color="#90A4AE"),
+        yaxis=dict(title="Amount ($)", gridcolor="#37474F", zerolinecolor="#37474F", color="#90A4AE", tickprefix="$"),
+        height=340, margin=dict(l=60, r=20, t=50, b=40),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="#0D1117",
+        legend=dict(font=dict(color="#ECEFF1"), bgcolor="rgba(0,0,0,0)"),
+        hovermode="closest",
+    )
+    return fig
+
+
+def build_category_breakdown(transactions: list[dict]) -> go.Figure:
+    df = pd.DataFrame(transactions)
+    by_cat = df.groupby("category")["amount"].sum().sort_values(ascending=False)
+    colors = ["#4FC3F7", "#81C784", "#FFB74D", "#E57373", "#BA68C8",
+              "#4DD0E1", "#AED581", "#FF8A65", "#F06292", "#90A4AE", "#FFF176"]
+
+    fig = go.Figure(go.Pie(
+        labels=by_cat.index, values=by_cat.values, hole=0.55,
+        marker=dict(colors=colors[:len(by_cat)], line=dict(color="#0D1117", width=2)),
+        textinfo="label+percent",
+        textfont=dict(size=11, color="white"),
+        hovertemplate="<b>%{label}</b><br>$%{value:,.2f}<br>%{percent}<extra></extra>",
+    ))
+    fig.update_layout(
+        title=dict(text="Spending Breakdown", font=dict(size=16, color="#ECEFF1")),
+        height=340, margin=dict(l=20, r=20, t=50, b=20),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        legend=dict(font=dict(color="#ECEFF1", size=10), bgcolor="rgba(0,0,0,0)"),
+        showlegend=True,
+    )
+    return fig
+
+
+def render_dashboard() -> None:
+    user_name = st.session_state.get("user_name", "User")
+
+    # ---- Sidebar -----------------------------------------------------------
+    with st.sidebar:
+        st.markdown(
+            "<div style='text-align:center; padding: 10px 0 0 0;'>"
+            "<span style='font-size:2.2rem;'>&#x1F9E0;</span><br>"
+            "<span style='font-size:1.1rem; font-weight:700; letter-spacing:1px; color:#ECEFF1;'>"
+            "NEURO-FINANCE<br>GUARDIAN</span>"
+            "<p style='font-size:0.7rem; color:#586069; margin-top:4px;'>v0.1.0</p>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+        st.divider()
+
+        # User badge
+        role = st.session_state.get("user_role", "guardian")
+        role_color = "#FF6B6B" if role == "admin" else "#4FC3F7"
+        st.markdown(
+            f"<div style='background:#21262D; padding:12px; border-radius:10px; text-align:center;'>"
+            f"<div style='font-size:0.65rem; color:#586069; text-transform:uppercase; "
+            f"letter-spacing:2px; margin-bottom:4px;'>Logged in as</div>"
+            f"<div style='font-size:0.95rem; font-weight:600; color:#ECEFF1;'>{user_name}</div>"
+            f"<span style='display:inline-block; margin-top:4px; padding:2px 10px; "
+            f"border-radius:12px; font-size:0.65rem; font-weight:600; letter-spacing:1px; "
+            f"background:{role_color}22; color:{role_color}; border:1px solid {role_color}44;'>"
+            f"{role.upper()}</span>"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+        st.markdown("")
+
+        profile = api_get(API["profile"])
+        if profile:
+            st.markdown(
+                f"<div style='background:#21262D; padding:14px; border-radius:10px; text-align:center;'>"
+                f"<div style='font-size:0.65rem; color:#586069; text-transform:uppercase; "
+                f"letter-spacing:2px; margin-bottom:6px;'>Protected Account</div>"
+                f"<div style='font-size:1rem; font-weight:600; color:#ECEFF1;'>{profile['name']}</div>"
+                f"<div style='font-size:0.8rem; color:#8B949E;'>Age {profile['age']} &middot; "
+                f"Acct ••{profile['account_suffix']}</div>"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
+            st.markdown("")
+
+        st.divider()
+        st.markdown(
+            "<div style='font-size:0.7rem; color:#E94560; font-weight:700; "
+            "text-transform:uppercase; letter-spacing:3px; margin-bottom:12px;'>"
+            "&#9888;&#65039; Attack Simulation</div>",
+            unsafe_allow_html=True,
+        )
+
+        scenario_key = st.selectbox(
+            "Choose scenario",
+            options=list(SCENARIO_LABELS.keys()),
+            format_func=lambda k: SCENARIO_LABELS[k],
+            label_visibility="collapsed",
+        )
+
+        story = SCENARIO_STORIES.get(scenario_key, "")
+        st.markdown(
+            f"<div style='font-size:0.78rem; color:#8B949E; line-height:1.5; "
+            f"padding:10px; background:#21262D; border-radius:8px; margin-bottom:12px;'>"
+            f"&#x1F4D6; {story}</div>",
+            unsafe_allow_html=True,
+        )
+
+        if st.button("LAUNCH ATTACK", use_container_width=True, type="primary"):
+            result = api_post(f"{API['simulate']}/{scenario_key}")
+            if result and "error" not in result:
+                st.session_state["last_attack"] = result
+                st.session_state["attack_scenario"] = scenario_key
+                st.session_state["show_animation"] = True
+                st.rerun()
+
+        st.markdown("")
+        if st.button("Reset to Safe State", use_container_width=True):
+            api_post(API["reset"])
+            st.session_state.pop("last_attack", None)
+            st.session_state.pop("attack_scenario", None)
+            st.session_state.pop("show_animation", None)
+            st.rerun()
+
+        st.divider()
+        if st.button("Sign Out", use_container_width=True):
+            for key in ["authenticated", "token", "user_name", "user_email", "user_role",
+                        "page", "last_attack", "attack_scenario", "show_animation"]:
+                st.session_state.pop(key, None)
+            st.rerun()
+
+        health = api_get(API["health"], stop_on_fail=False)
+        if health:
+            st.markdown(
+                "<div style='text-align:center; font-size:0.7rem; color:#586069;'>"
+                "&#x1F7E2; API Connected</div>",
+                unsafe_allow_html=True,
+            )
+
+    # ---- Main area ---------------------------------------------------------
+
+    summary = api_get(API["dashboard"])
+    if not summary:
+        st.warning("Could not load dashboard data.")
+        return
+    transactions = api_get(API["transactions"]) or []
+    is_alert = summary["alert_active"]
+
+    # -- Scanning animation --
+    if st.session_state.get("show_animation") and is_alert:
+        st.session_state.pop("show_animation", None)
+        placeholder = st.empty()
+        scan_messages = [
+            "Incoming transaction detected...",
+            "Running statistical outlier analysis (Z-score)...",
+            "Scanning merchant name against threat keyword database...",
+            "Cross-referencing spending baseline (30-day history)...",
+            "ANOMALY DETECTED \u2014 Escalating to threat assessment...",
+        ]
+        for i, msg in enumerate(scan_messages):
+            color = "#FF1744" if i == len(scan_messages) - 1 else "#4FC3F7"
+            placeholder.markdown(
+                f"<div style='background:#0D1117; border:1px solid {color}; border-radius:12px; "
+                f"padding:18px 24px; font-family:monospace; color:{color}; font-size:0.9rem; "
+                f"box-shadow: 0 0 20px {color}33;'>"
+                f"&#x1F50D; <strong>[SCAN {i+1}/5]</strong> {msg}</div>",
+                unsafe_allow_html=True,
+            )
+            time.sleep(0.6)
+        time.sleep(0.3)
+        placeholder.empty()
+
+    # -- Status banner --
+    if is_alert:
+        alert = summary.get("latest_alert")
+        risk = alert["risk_level"] if alert else "HIGH"
+        st.markdown(
+            f'<div class="alert-banner">'
+            f'&#x1F6A8; THREAT DETECTED &mdash; Risk Level: {risk} &#x1F6A8;'
+            f'</div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            '<div class="safe-banner">'
+            '&#x2714; All Clear &mdash; No Anomalies Detected'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+
+    # -- Gauge + metrics --
+    gauge_col, m1, m2, m3, m4 = st.columns([1.8, 1, 1, 1, 1])
+    flagged = summary["flagged_transactions"]
+    risk_score = min(100, flagged * 30) if is_alert else max(0, flagged * 5)
+
+    with gauge_col:
+        fig = build_risk_gauge(risk_score, "COGNITIVE RISK INDEX")
+        st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    m1.metric("Transactions", summary["total_transactions"])
+    m2.metric("Flagged", flagged, delta=str(flagged) if flagged else None, delta_color="inverse")
+    m3.metric("30-Day Spend", f"${summary['total_spend']:,.2f}")
+    m4.metric("Avg Txn", f"${summary['average_transaction']:,.2f}")
+
+    # -- Scenario story --
+    if is_alert and st.session_state.get("attack_scenario"):
+        scenario_key = st.session_state["attack_scenario"]
+        story = SCENARIO_STORIES.get(scenario_key, "")
+        if story:
+            st.markdown(
+                f'<div class="story-card">'
+                f'<div class="label">&#x1F4D6; What Happened</div>'
+                f'<div class="text">{story}</div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+
+    # -- AI analysis + SMS --
+    if is_alert and summary.get("latest_alert"):
+        alert = summary["latest_alert"]
+        txn = alert["transaction"]
+        risk = alert["risk_level"]
+
+        analysis_col, sms_col = st.columns([3, 2])
+
+        with analysis_col:
+            st.markdown('<div class="section-header">AI Threat Analysis</div>', unsafe_allow_html=True)
+
+            explanation_lines = alert["explanation"].split("\n")
+            explanation_html = ""
+            for line in explanation_lines:
+                line = line.strip()
+                if not line:
+                    continue
+                if line.startswith("**") and ":**" in line:
+                    key, _, val = line.partition(":**")
+                    key = key.replace("**", "")
+                    val = val.replace("**", "").strip()
+                    explanation_html += (
+                        f"<div style='margin-bottom:6px;'>"
+                        f"<span style='color:#8B949E; font-size:0.8rem;'>{key}:</span> "
+                        f"<span style='color:#ECEFF1; font-weight:500;'>{val}</span></div>"
+                    )
+                elif line.startswith("**Recommendation"):
+                    rec_text = line.replace("**Recommendation:**", "").replace("**", "").strip()
+                    explanation_html += f'<div class="recommendation">&#x26A0;&#xFE0F; {rec_text}</div>'
+                else:
+                    cleaned = line.replace("**", "")
+                    explanation_html += f"<div class='explanation'>{cleaned}</div>"
+
+            st.markdown(
+                f'<div class="ai-analysis-card">'
+                f'<h4>Neuro-Finance Guardian AI</h4>'
+                f'<span class="risk-badge risk-{risk}">{risk}</span>'
+                f'<div style="margin-top:12px;">'
+                f'<div style="color:#ECEFF1; font-weight:600; font-size:1.05rem; margin-bottom:4px;">'
+                f'{txn["merchant"]}</div>'
+                f'<div style="color:#8B949E; font-size:0.85rem; margin-bottom:16px;">'
+                f'${txn["amount"]:,.2f} &middot; {txn["category"]}</div>'
+                f'{explanation_html}'
+                f'</div></div>',
+                unsafe_allow_html=True,
+            )
+
+        with sms_col:
+            st.markdown('<div class="section-header">Guardian Notification</div>', unsafe_allow_html=True)
+            notifs = summary.get("recent_notifications", [])
+            if notifs:
+                latest = notifs[-1]
+                recipient = latest["recipient"]
+                st.markdown(
+                    f'<div class="sms-box">'
+                    f'<strong style="color:#69F0AE;">TO:</strong> '
+                    f'{recipient["name"]} ({recipient["phone"]})<br>'
+                    f'<span style="color:#4FC3F7; font-size:0.7rem;">{recipient["relation"]}</span>'
+                    f'<br><br>'
+                    f'{latest["body"].replace(chr(10), "<br>")}'
+                    f'</div>',
+                    unsafe_allow_html=True,
+                )
+
+            st.markdown("")
+
+            all_notifs = api_get(API["notifications"]) or []
+            if len(all_notifs) > 1:
+                with st.expander(f"All notifications ({len(all_notifs)})"):
+                    for n in all_notifs:
+                        st.markdown(
+                            f"<div style='background:#161B22; padding:10px 14px; border-radius:8px; "
+                            f"margin-bottom:6px; font-size:0.78rem; border:1px solid #21262D;'>"
+                            f"<span style='color:#4FC3F7;'>{n['recipient']['name']}</span> "
+                            f"<span style='color:#586069;'>({n['recipient']['relation']})</span>"
+                            f"<br><span style='color:#8B949E; font-family:monospace; font-size:0.72rem;'>"
+                            f"{n['sent_at'][:19].replace('T',' ')}</span>"
+                            f"</div>",
+                            unsafe_allow_html=True,
+                        )
+
+            st.markdown("")
+            if profile:
+                st.markdown(
+                    "<div style='font-size:0.7rem; color:#586069; text-transform:uppercase; "
+                    "letter-spacing:2px; margin-bottom:8px;'>Trusted Circle</div>",
+                    unsafe_allow_html=True,
+                )
+                for g in profile.get("trusted_circle", []):
+                    icon = "&#x1F534;" if g.get("is_primary") else "&#x1F535;"
+                    st.markdown(
+                        f"<div style='font-size:0.82rem; color:#C9D1D9; margin-bottom:4px;'>"
+                        f"{icon} <strong>{g['name']}</strong> "
+                        f"<span style='color:#586069;'>&middot; {g['relation']}</span></div>",
+                        unsafe_allow_html=True,
+                    )
+
+    # -- Charts --
+    st.markdown("")
+    if transactions:
+        chart_left, chart_right = st.columns([3, 2])
+        with chart_left:
+            st.plotly_chart(build_spending_timeline(transactions), use_container_width=True, config={"displayModeBar": False})
+        with chart_right:
+            st.plotly_chart(build_category_breakdown(transactions), use_container_width=True, config={"displayModeBar": False})
+
+    # -- Transaction table --
+    st.markdown('<div class="section-header">Transaction Log</div>', unsafe_allow_html=True)
+    if transactions:
+        rows = [
+            {
+                "Time": t["timestamp"][:16].replace("T", " "),
+                "Merchant": t["merchant"],
+                "Category": t["category"],
+                "Amount ($)": t["amount"],
+                "Risk": t["risk_level"],
+            }
+            for t in transactions
+        ]
+        df = pd.DataFrame(rows)
+
+        def highlight_risk(row):
+            risk = row["Risk"]
+            if risk == "CRITICAL":
+                return ["background-color: #B71C1C; color: #FFCDD2; font-weight: bold"] * len(row)
+            elif risk == "HIGH":
+                return ["background-color: #E65100; color: #FFE0B2; font-weight: bold"] * len(row)
+            elif risk == "MEDIUM":
+                return ["background-color: #F9A825; color: #1a1a1a"] * len(row)
+            return ["background-color: #161B22; color: #C9D1D9"] * len(row)
+
+        styled = df.style.apply(highlight_risk, axis=1).format({"Amount ($)": "${:,.2f}"})
+        st.dataframe(styled, use_container_width=True, height=400)
+
+    st.markdown(
+        "<div style='text-align:center; padding:30px 0 10px 0; color:#30363D; font-size:0.75rem;'>"
+        "Neuro-Finance Guardian &middot; Hackathon MVP &middot; All data is synthetic"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+
+# ╔═════════════════════════════════════════════════════════════════════════╗
+# ║  ROUTER                                                                ║
+# ╚═════════════════════════════════════════════════════════════════════════╝
+
+def main() -> None:
+    st.set_page_config(
+        page_title="Neuro-Finance Guardian",
+        page_icon="\U0001f9e0",
+        layout="wide",
+        initial_sidebar_state="collapsed",
+    )
+    st.markdown(GLOBAL_CSS, unsafe_allow_html=True)
+
+    # Route to the correct page
+    page = st.session_state.get("page", "landing")
+
+    if page == "dashboard" and st.session_state.get("authenticated"):
+        render_dashboard()
+    elif page == "auth":
+        render_auth_page()
+    else:
+        render_landing_page()
+
+
+if __name__ == "__main__":
+    main()
