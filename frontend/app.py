@@ -228,86 +228,263 @@ header[data-testid="stHeader"] { background: transparent; }
 
 LANDING_CSS = """
 <style>
+/* ---- Animated background particles ---- */
+.landing-bg {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 0; overflow: hidden;
+}
+.landing-bg .orb {
+    position: absolute; border-radius: 50%; filter: blur(80px); opacity: 0.12;
+    animation: orb-float 20s ease-in-out infinite alternate;
+}
+.landing-bg .orb-1 {
+    width: 500px; height: 500px; background: #4FC3F7;
+    top: -10%; left: -5%; animation-duration: 22s;
+}
+.landing-bg .orb-2 {
+    width: 400px; height: 400px; background: #00E676;
+    bottom: -10%; right: -5%; animation-duration: 18s; animation-delay: -5s;
+}
+.landing-bg .orb-3 {
+    width: 300px; height: 300px; background: #FFD600;
+    top: 40%; left: 50%; animation-duration: 25s; animation-delay: -10s;
+}
+@keyframes orb-float {
+    0%   { transform: translate(0, 0) scale(1); }
+    33%  { transform: translate(40px, -30px) scale(1.1); }
+    66%  { transform: translate(-20px, 20px) scale(0.95); }
+    100% { transform: translate(30px, -10px) scale(1.05); }
+}
+
+/* ---- Grid lines overlay ---- */
+.grid-overlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 0;
+    background-image:
+        linear-gradient(rgba(79,195,247,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(79,195,247,0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+    animation: grid-scroll 30s linear infinite;
+}
+@keyframes grid-scroll {
+    0%   { background-position: 0 0; }
+    100% { background-position: 60px 60px; }
+}
+
+/* ---- Hero ---- */
 .landing-hero {
     text-align: center;
-    padding: 60px 20px 40px 20px;
+    padding: 70px 20px 30px 20px;
+    position: relative; z-index: 1;
+    animation: hero-fade-in 1.2s ease-out;
+}
+@keyframes hero-fade-in {
+    from { opacity: 0; transform: translateY(30px); }
+    to   { opacity: 1; transform: translateY(0); }
 }
 .landing-hero .logo {
-    font-size: 4.5rem;
-    margin-bottom: 12px;
-    filter: drop-shadow(0 0 30px rgba(79,195,247,0.4));
+    font-size: 5rem; margin-bottom: 16px;
+    animation: logo-pulse 3s ease-in-out infinite, logo-entrance 1s ease-out;
+    filter: drop-shadow(0 0 40px rgba(79,195,247,0.5));
+}
+@keyframes logo-pulse {
+    0%, 100% { filter: drop-shadow(0 0 30px rgba(79,195,247,0.4)); transform: scale(1); }
+    50%      { filter: drop-shadow(0 0 60px rgba(0,230,118,0.5)); transform: scale(1.05); }
+}
+@keyframes logo-entrance {
+    from { opacity: 0; transform: scale(0.5) rotate(-10deg); }
+    to   { opacity: 1; transform: scale(1) rotate(0deg); }
 }
 .landing-hero h1 {
-    font-size: 2.8rem;
-    font-weight: 800;
-    background: linear-gradient(135deg, #4FC3F7 0%, #00E676 50%, #FFD600 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+    font-size: 3.2rem; font-weight: 900;
+    background: linear-gradient(135deg, #4FC3F7 0%, #00E676 40%, #FFD600 70%, #FF6B6B 100%);
+    background-size: 200% 200%;
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     background-clip: text;
-    margin: 0 0 8px 0;
-    letter-spacing: -0.5px;
+    animation: gradient-shift 4s ease-in-out infinite, text-slide-up 1s ease-out 0.3s both;
+    margin: 0 0 6px 0; letter-spacing: -1px;
+}
+@keyframes gradient-shift {
+    0%, 100% { background-position: 0% 50%; }
+    50%      { background-position: 100% 50%; }
+}
+@keyframes text-slide-up {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+.landing-hero .subtitle {
+    font-size: 1rem; color: #4FC3F7; font-weight: 500;
+    letter-spacing: 4px; text-transform: uppercase;
+    margin-bottom: 20px;
+    animation: text-slide-up 1s ease-out 0.5s both;
 }
 .landing-hero .tagline {
-    font-size: 1.15rem;
-    color: #8B949E;
-    max-width: 600px;
-    margin: 0 auto 40px auto;
-    line-height: 1.6;
+    font-size: 1.15rem; color: #8B949E;
+    max-width: 620px; margin: 0 auto 20px auto; line-height: 1.7;
+    animation: text-slide-up 1s ease-out 0.7s both;
 }
-.feature-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 20px;
-    max-width: 900px;
-    margin: 0 auto 50px auto;
-    padding: 0 20px;
+
+/* ---- Typing cursor for the tagline emphasis ---- */
+.typing-line {
+    display: inline-block;
+    font-weight: 600; color: #ECEFF1;
+    border-right: 2px solid #4FC3F7;
+    padding-right: 4px;
+    animation: blink-cursor 0.8s step-end infinite;
 }
-.feature-card {
-    background: linear-gradient(135deg, #161B22 0%, #1C2333 100%);
-    border: 1px solid #21262D;
-    border-radius: 16px;
-    padding: 28px 24px;
-    text-align: center;
-    transition: transform 0.2s, border-color 0.2s;
+@keyframes blink-cursor {
+    50% { border-color: transparent; }
 }
-.feature-card:hover {
-    transform: translateY(-4px);
-    border-color: #4FC3F7;
-}
-.feature-card .icon { font-size: 2rem; margin-bottom: 12px; }
-.feature-card h3 {
-    color: #ECEFF1; font-size: 1rem; font-weight: 600;
-    margin: 0 0 8px 0;
-}
-.feature-card p {
-    color: #8B949E; font-size: 0.82rem; line-height: 1.5; margin: 0;
-}
+
+/* ---- Stat counters ---- */
 .stat-row {
-    display: flex;
-    justify-content: center;
-    gap: 50px;
-    margin: 0 auto 50px auto;
+    display: flex; justify-content: center; gap: 50px;
+    margin: 10px auto 50px auto; position: relative; z-index: 1;
+    animation: text-slide-up 1s ease-out 0.9s both;
 }
-.stat-item {
-    text-align: center;
-}
+.stat-item { text-align: center; }
 .stat-item .number {
-    font-size: 2.2rem; font-weight: 800; color: #4FC3F7;
+    font-size: 2.5rem; font-weight: 900;
+    background: linear-gradient(180deg, #4FC3F7, #00E676);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
 }
 .stat-item .label {
-    font-size: 0.75rem; color: #586069;
+    font-size: 0.7rem; color: #586069;
     text-transform: uppercase; letter-spacing: 2px; margin-top: 4px;
 }
+.stat-item .bar {
+    height: 3px; margin: 8px auto 0 auto; border-radius: 2px;
+    background: linear-gradient(90deg, #4FC3F7, #00E676);
+    animation: bar-grow 2s ease-out 1.2s both;
+}
+@keyframes bar-grow {
+    from { width: 0; }
+    to   { width: 80px; }
+}
+
+/* ---- Divider line ---- */
+.glow-divider {
+    width: 120px; height: 2px; margin: 0 auto 40px auto;
+    background: linear-gradient(90deg, transparent, #4FC3F7, #00E676, transparent);
+    border-radius: 2px;
+    animation: divider-glow 3s ease-in-out infinite alternate, text-slide-up 1s ease-out 1s both;
+}
+@keyframes divider-glow {
+    from { opacity: 0.4; width: 100px; }
+    to   { opacity: 1; width: 160px; }
+}
+
+/* ---- Feature cards ---- */
+.feature-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 20px; max-width: 960px;
+    margin: 0 auto 50px auto; padding: 0 20px;
+    position: relative; z-index: 1;
+}
+.feature-card {
+    background: linear-gradient(135deg, rgba(22,27,34,0.9) 0%, rgba(28,35,51,0.9) 100%);
+    border: 1px solid #21262D; border-radius: 20px;
+    padding: 32px 24px; text-align: center;
+    transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    position: relative; overflow: hidden;
+    backdrop-filter: blur(10px);
+}
+.feature-card::before {
+    content: ''; position: absolute; top: 0; left: -100%; width: 100%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(79,195,247,0.05), transparent);
+    transition: left 0.6s ease;
+}
+.feature-card:hover::before { left: 100%; }
+.feature-card:hover {
+    transform: translateY(-8px);
+    border-color: #4FC3F7;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.4), 0 0 30px rgba(79,195,247,0.1);
+}
+.feature-card .icon {
+    font-size: 2.4rem; margin-bottom: 14px;
+    display: inline-block;
+}
+.feature-card:nth-child(1) { animation: card-enter 0.8s ease-out 1.1s both; }
+.feature-card:nth-child(2) { animation: card-enter 0.8s ease-out 1.3s both; }
+.feature-card:nth-child(3) { animation: card-enter 0.8s ease-out 1.5s both; }
+@keyframes card-enter {
+    from { opacity: 0; transform: translateY(40px) scale(0.95); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.feature-card h3 {
+    color: #ECEFF1; font-size: 1.05rem; font-weight: 700; margin: 0 0 10px 0;
+}
+.feature-card p {
+    color: #8B949E; font-size: 0.82rem; line-height: 1.6; margin: 0;
+}
+.feature-card .tech-tag {
+    display: inline-block; margin-top: 14px;
+    padding: 3px 10px; border-radius: 12px;
+    font-size: 0.65rem; font-weight: 600; letter-spacing: 1px;
+    background: rgba(79,195,247,0.1); color: #4FC3F7;
+    border: 1px solid rgba(79,195,247,0.2);
+}
+
+/* ---- How it works (horizontal pipeline) ---- */
+.pipeline {
+    display: flex; align-items: center; justify-content: center;
+    gap: 0; max-width: 900px; margin: 0 auto 50px auto;
+    padding: 0 20px; position: relative; z-index: 1;
+    animation: text-slide-up 1s ease-out 1.7s both;
+}
+.pipeline-step {
+    text-align: center; flex: 1;
+    padding: 20px 16px;
+}
+.pipeline-step .step-num {
+    width: 36px; height: 36px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 0.85rem; font-weight: 800; margin-bottom: 10px;
+    background: linear-gradient(135deg, #4FC3F7, #00E676);
+    color: #0D1117;
+}
+.pipeline-step .step-title {
+    color: #ECEFF1; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px;
+}
+.pipeline-step .step-desc {
+    color: #586069; font-size: 0.72rem; line-height: 1.4;
+}
+.pipeline-arrow {
+    color: #21262D; font-size: 1.4rem; flex-shrink: 0;
+    animation: arrow-pulse 2s ease-in-out infinite;
+}
+@keyframes arrow-pulse {
+    0%, 100% { opacity: 0.3; transform: translateX(0); }
+    50%      { opacity: 0.8; transform: translateX(4px); }
+}
+
+/* ---- Trust banner ---- */
 .trust-banner {
-    text-align: center; padding: 20px;
-    margin: 0 auto 30px auto; max-width: 700px;
+    text-align: center; padding: 30px 20px;
+    margin: 0 auto 30px auto; max-width: 750px;
+    position: relative; z-index: 1;
+    animation: text-slide-up 1s ease-out 1.9s both;
 }
 .trust-banner p {
     color: #586069; font-size: 0.78rem; line-height: 1.6;
 }
-.trust-banner .shields {
-    color: #4FC3F7; font-size: 0.7rem; letter-spacing: 1px;
-    margin-top: 10px;
+.shield-row {
+    display: flex; justify-content: center; gap: 20px;
+    margin-top: 16px; flex-wrap: wrap;
+}
+.shield-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 14px; border-radius: 20px;
+    background: rgba(79,195,247,0.06);
+    border: 1px solid rgba(79,195,247,0.15);
+    font-size: 0.7rem; color: #4FC3F7; letter-spacing: 0.5px;
+    transition: all 0.3s ease;
+}
+.shield-badge:hover {
+    background: rgba(79,195,247,0.12);
+    border-color: rgba(79,195,247,0.3);
+    transform: translateY(-2px);
 }
 </style>
 """
@@ -316,75 +493,136 @@ LANDING_CSS = """
 def render_landing_page() -> None:
     st.markdown(LANDING_CSS, unsafe_allow_html=True)
 
+    # Animated background orbs + grid
+    st.markdown(
+        """
+        <div class="landing-bg">
+            <div class="orb orb-1"></div>
+            <div class="orb orb-2"></div>
+            <div class="orb orb-3"></div>
+        </div>
+        <div class="grid-overlay"></div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # Hero section
     st.markdown(
         """
         <div class="landing-hero">
             <div class="logo">&#x1F9E0;</div>
             <h1>Neuro-Finance Guardian</h1>
+            <div class="subtitle">Cognitive Financial Protection</div>
             <div class="tagline">
-                AI-powered financial protection for vulnerable adults.
-                We detect exploitation patterns before they drain a lifetime of savings.
+                AI-powered monitoring that detects exploitation patterns
+                before they drain a lifetime of savings.<br>
+                <span class="typing-line">Protecting those who can't protect themselves.</span>
             </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
+    # Stats
     st.markdown(
         """
         <div class="stat-row">
             <div class="stat-item">
                 <div class="number">$36.5B</div>
                 <div class="label">Lost to elder fraud yearly</div>
+                <div class="bar"></div>
             </div>
             <div class="stat-item">
                 <div class="number">1 in 5</div>
                 <div class="label">Seniors targeted annually</div>
+                <div class="bar"></div>
             </div>
             <div class="stat-item">
                 <div class="number">&lt;4%</div>
                 <div class="label">Cases reported to authorities</div>
+                <div class="bar"></div>
             </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
+    # Glowing divider
+    st.markdown('<div class="glow-divider"></div>', unsafe_allow_html=True)
+
+    # Feature cards
     st.markdown(
         """
         <div class="feature-grid">
             <div class="feature-card">
                 <div class="icon">&#x1F50D;</div>
-                <h3>Pattern Detection</h3>
+                <h3>Anomaly Detection</h3>
                 <p>Z-score statistical analysis combined with a keyword threat engine
-                flags transactions that deviate from established behavior.</p>
+                flags transactions that deviate from established behavior baselines.</p>
+                <span class="tech-tag">STATISTICAL ENGINE</span>
             </div>
             <div class="feature-card">
                 <div class="icon">&#x1F6E1;&#xFE0F;</div>
                 <h3>Trusted Circle</h3>
                 <p>Instant SMS and email alerts to family members and financial
                 advisors the moment suspicious activity is detected.</p>
+                <span class="tech-tag">REAL-TIME ALERTS</span>
             </div>
             <div class="feature-card">
                 <div class="icon">&#x1F9E0;</div>
                 <h3>Cognitive Modeling</h3>
-                <p>Behavioral baselines adapt over time. The system recognizes when
+                <p>Behavioral baselines adapt over time. The system detects when
                 spending patterns suggest cognitive decline or external coercion.</p>
+                <span class="tech-tag">AI-POWERED</span>
             </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
+    # How it works pipeline
+    st.markdown(
+        """
+        <div class="pipeline">
+            <div class="pipeline-step">
+                <div class="step-num">1</div>
+                <div class="step-title">Monitor</div>
+                <div class="step-desc">Bank feed connects<br>in real time</div>
+            </div>
+            <div class="pipeline-arrow">&#x25B6;</div>
+            <div class="pipeline-step">
+                <div class="step-num">2</div>
+                <div class="step-title">Analyze</div>
+                <div class="step-desc">AI scores every<br>transaction</div>
+            </div>
+            <div class="pipeline-arrow">&#x25B6;</div>
+            <div class="pipeline-step">
+                <div class="step-num">3</div>
+                <div class="step-title">Detect</div>
+                <div class="step-desc">Anomalies flagged<br>instantly</div>
+            </div>
+            <div class="pipeline-arrow">&#x25B6;</div>
+            <div class="pipeline-step">
+                <div class="step-num">4</div>
+                <div class="step-title">Protect</div>
+                <div class="step-desc">Guardians alerted<br>in seconds</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # Trust banner
     st.markdown(
         """
         <div class="trust-banner">
-            <p>All passwords are hashed with bcrypt (cost factor 12). Authentication
-            tokens use signed JWTs. Your data never leaves the platform.</p>
-            <div class="shields">
-                &#x1F512; BCRYPT ENCRYPTED &nbsp;&middot;&nbsp;
-                &#x1F510; JWT AUTHENTICATED &nbsp;&middot;&nbsp;
-                &#x1F6E1;&#xFE0F; SOC-2 READY ARCHITECTURE
+            <p>Built with enterprise-grade security from day one.
+            Your family's financial data is encrypted at every layer.</p>
+            <div class="shield-row">
+                <span class="shield-badge">&#x1F512; Bcrypt Encryption</span>
+                <span class="shield-badge">&#x1F510; JWT Authentication</span>
+                <span class="shield-badge">&#x1F6E1;&#xFE0F; SOC-2 Ready</span>
+                <span class="shield-badge">&#x2705; HIPAA Aligned</span>
             </div>
         </div>
         """,
