@@ -653,29 +653,179 @@ def render_landing_page() -> None:
 
 AUTH_CSS = """
 <style>
+/* ---- Animated background for auth page ---- */
+.auth-bg {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 0; overflow: hidden;
+}
+.auth-bg .ring {
+    position: absolute; border-radius: 50%;
+    border: 1px solid rgba(79,195,247,0.08);
+    animation: ring-expand 8s ease-in-out infinite;
+}
+.auth-bg .ring-1 {
+    width: 400px; height: 400px; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    animation-duration: 8s;
+}
+.auth-bg .ring-2 {
+    width: 600px; height: 600px; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    animation-duration: 10s; animation-delay: -2s;
+}
+.auth-bg .ring-3 {
+    width: 800px; height: 800px; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    animation-duration: 12s; animation-delay: -4s;
+}
+@keyframes ring-expand {
+    0%, 100% { opacity: 0.06; transform: translate(-50%, -50%) scale(1); }
+    50%      { opacity: 0.15; transform: translate(-50%, -50%) scale(1.08); }
+}
+
+/* Floating particles */
+.auth-bg .particle {
+    position: absolute; width: 3px; height: 3px;
+    border-radius: 50%; background: #4FC3F7;
+    animation: particle-drift linear infinite;
+}
+.auth-bg .p1 { left: 15%; top: 20%; animation-duration: 12s; opacity: 0.3; }
+.auth-bg .p2 { left: 80%; top: 30%; animation-duration: 15s; animation-delay: -3s; opacity: 0.2; background: #00E676; }
+.auth-bg .p3 { left: 25%; top: 70%; animation-duration: 10s; animation-delay: -5s; opacity: 0.25; }
+.auth-bg .p4 { left: 70%; top: 75%; animation-duration: 18s; animation-delay: -7s; opacity: 0.15; background: #FFD600; }
+.auth-bg .p5 { left: 50%; top: 10%; animation-duration: 14s; animation-delay: -2s; opacity: 0.2; background: #00E676; }
+.auth-bg .p6 { left: 90%; top: 50%; animation-duration: 11s; animation-delay: -6s; opacity: 0.25; }
+@keyframes particle-drift {
+    0%   { transform: translateY(0) translateX(0); opacity: 0; }
+    10%  { opacity: 0.3; }
+    90%  { opacity: 0.3; }
+    100% { transform: translateY(-120px) translateX(30px); opacity: 0; }
+}
+
+/* Scanning line */
+.auth-scanline {
+    position: fixed; top: 0; left: 0; width: 100%; height: 2px;
+    background: linear-gradient(90deg, transparent 0%, #4FC3F7 50%, transparent 100%);
+    opacity: 0.15; z-index: 0; pointer-events: none;
+    animation: scanline-move 4s ease-in-out infinite;
+}
+@keyframes scanline-move {
+    0%   { top: 0%; }
+    50%  { top: 100%; }
+    100% { top: 0%; }
+}
+
+/* ---- Auth header ---- */
 .auth-header {
-    text-align: center; padding: 40px 0 30px 0;
+    text-align: center; padding: 50px 0 20px 0;
+    position: relative; z-index: 1;
+    animation: auth-header-enter 0.8s ease-out;
 }
-.auth-header .logo { font-size: 3rem; margin-bottom: 8px;
-    filter: drop-shadow(0 0 20px rgba(79,195,247,0.3)); }
+@keyframes auth-header-enter {
+    from { opacity: 0; transform: translateY(-20px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+.auth-header .logo {
+    font-size: 3.5rem; margin-bottom: 12px;
+    animation: auth-logo-glow 3s ease-in-out infinite;
+    filter: drop-shadow(0 0 30px rgba(79,195,247,0.4));
+}
+@keyframes auth-logo-glow {
+    0%, 100% { filter: drop-shadow(0 0 20px rgba(79,195,247,0.3)); }
+    50%      { filter: drop-shadow(0 0 50px rgba(0,230,118,0.4)); }
+}
 .auth-header h2 {
-    color: #ECEFF1; font-size: 1.6rem; font-weight: 700; margin: 0 0 6px 0;
+    color: #ECEFF1; font-size: 1.7rem; font-weight: 800;
+    margin: 0 0 4px 0; letter-spacing: -0.5px;
 }
-.auth-header p { color: #586069; font-size: 0.85rem; }
-.auth-container {
-    max-width: 420px; margin: 0 auto;
-    background: #161B22; border: 1px solid #21262D;
-    border-radius: 16px; padding: 32px;
+.auth-header .auth-subtitle {
+    color: #8B949E; font-size: 0.9rem; margin-bottom: 8px;
 }
+.auth-header .auth-divider {
+    width: 60px; height: 2px; margin: 16px auto 0 auto;
+    background: linear-gradient(90deg, #4FC3F7, #00E676);
+    border-radius: 2px;
+    animation: auth-divider-grow 1s ease-out 0.5s both;
+}
+@keyframes auth-divider-grow {
+    from { width: 0; opacity: 0; }
+    to   { width: 60px; opacity: 1; }
+}
+
+/* ---- Form container ---- */
+.auth-form-wrapper {
+    position: relative; z-index: 1;
+    animation: auth-form-enter 0.8s ease-out 0.3s both;
+}
+@keyframes auth-form-enter {
+    from { opacity: 0; transform: translateY(20px) scale(0.98); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ---- Demo credentials card ---- */
 .demo-creds {
-    background: #0D1117; border: 1px solid #21262D; border-radius: 10px;
-    padding: 14px 18px; margin-top: 16px; font-size: 0.78rem;
-    color: #8B949E; line-height: 1.6;
+    background: linear-gradient(135deg, #0D1117 0%, #161B22 100%);
+    border: 1px solid #21262D; border-radius: 12px;
+    padding: 16px 20px; margin-top: 16px; font-size: 0.78rem;
+    color: #8B949E; line-height: 1.7;
+    position: relative; overflow: hidden;
+    animation: demo-creds-enter 0.6s ease-out 0.8s both;
+}
+@keyframes demo-creds-enter {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+.demo-creds::before {
+    content: ''; position: absolute; top: 0; left: 0;
+    width: 100%; height: 2px;
+    background: linear-gradient(90deg, #4FC3F7, #00E676, #FFD600);
+    background-size: 200% 100%;
+    animation: demo-shimmer 3s linear infinite;
+}
+@keyframes demo-shimmer {
+    0%   { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
 }
 .demo-creds strong { color: #4FC3F7; }
-.security-note {
-    text-align: center; margin-top: 20px; padding: 12px;
-    font-size: 0.72rem; color: #484F58;
+.demo-creds code {
+    background: rgba(79,195,247,0.1); color: #69F0AE;
+    padding: 1px 6px; border-radius: 4px; font-size: 0.75rem;
+}
+
+/* ---- Security footer ---- */
+.security-footer {
+    text-align: center; margin-top: 24px; padding: 16px;
+    position: relative; z-index: 1;
+    animation: auth-form-enter 0.8s ease-out 1s both;
+}
+.security-footer .lock-row {
+    display: flex; justify-content: center; gap: 24px;
+    margin-bottom: 10px;
+}
+.security-footer .lock-item {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 0.7rem; color: #586069;
+    transition: color 0.3s ease;
+}
+.security-footer .lock-item:hover { color: #4FC3F7; }
+.security-footer .lock-icon {
+    font-size: 0.85rem;
+    animation: lock-bounce 3s ease-in-out infinite;
+}
+.security-footer .lock-item:nth-child(2) .lock-icon { animation-delay: -1s; }
+.security-footer .lock-item:nth-child(3) .lock-icon { animation-delay: -2s; }
+@keyframes lock-bounce {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-3px); }
+}
+.security-footer .fine-print {
+    font-size: 0.65rem; color: #30363D; margin-top: 8px; line-height: 1.5;
+}
+
+/* ---- Back button area ---- */
+.back-btn-area {
+    position: relative; z-index: 1;
+    animation: auth-form-enter 0.6s ease-out 1.2s both;
 }
 </style>
 """
@@ -684,12 +834,33 @@ AUTH_CSS = """
 def render_auth_page() -> None:
     st.markdown(AUTH_CSS, unsafe_allow_html=True)
 
+    # Animated background
+    st.markdown(
+        """
+        <div class="auth-bg">
+            <div class="ring ring-1"></div>
+            <div class="ring ring-2"></div>
+            <div class="ring ring-3"></div>
+            <div class="particle p1"></div>
+            <div class="particle p2"></div>
+            <div class="particle p3"></div>
+            <div class="particle p4"></div>
+            <div class="particle p5"></div>
+            <div class="particle p6"></div>
+        </div>
+        <div class="auth-scanline"></div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # Header
     st.markdown(
         """
         <div class="auth-header">
             <div class="logo">&#x1F9E0;</div>
             <h2>Neuro-Finance Guardian</h2>
-            <p>Protect the ones who protected you</p>
+            <div class="auth-subtitle">Protect the ones who protected you</div>
+            <div class="auth-divider"></div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -697,7 +868,8 @@ def render_auth_page() -> None:
 
     _, center, _ = st.columns([1, 1.5, 1])
     with center:
-        default_tab = st.session_state.get("auth_tab", "Sign In")
+        st.markdown('<div class="auth-form-wrapper">', unsafe_allow_html=True)
+
         tab_signin, tab_register = st.tabs(["Sign In", "Create Account"])
 
         with tab_signin:
@@ -724,9 +896,9 @@ def render_auth_page() -> None:
 
             st.markdown(
                 '<div class="demo-creds">'
-                "<strong>Demo accounts:</strong><br>"
-                "Guardian: <code>sarah@guardian.demo</code> / <code>demo1234</code><br>"
-                "Admin: <code>admin@guardian.demo</code> / <code>admin1234</code>"
+                "<strong>Demo Accounts</strong><br>"
+                "&#x1F464; Guardian: <code>sarah@guardian.demo</code> / <code>demo1234</code><br>"
+                "&#x1F6E1;&#xFE0F; Admin: <code>admin@guardian.demo</code> / <code>admin1234</code>"
                 "</div>",
                 unsafe_allow_html=True,
             )
@@ -768,17 +940,40 @@ def render_auth_page() -> None:
                         else:
                             st.error(result.get("error", "Registration failed") if result else "Registration failed")
 
+        st.markdown('</div>', unsafe_allow_html=True)
+
+        # Security footer
         st.markdown(
-            '<div class="security-note">'
-            "&#x1F512; Passwords are hashed with bcrypt and never stored in plaintext.<br>"
-            "Sessions are secured with signed JWT tokens."
-            "</div>",
+            """
+            <div class="security-footer">
+                <div class="lock-row">
+                    <div class="lock-item">
+                        <span class="lock-icon">&#x1F512;</span>
+                        <span>Bcrypt Encrypted</span>
+                    </div>
+                    <div class="lock-item">
+                        <span class="lock-icon">&#x1F510;</span>
+                        <span>JWT Tokens</span>
+                    </div>
+                    <div class="lock-item">
+                        <span class="lock-icon">&#x1F6E1;&#xFE0F;</span>
+                        <span>End-to-End Secure</span>
+                    </div>
+                </div>
+                <div class="fine-print">
+                    Passwords are hashed with bcrypt (cost factor 12) and never stored in plaintext.<br>
+                    Sessions are secured with signed, time-limited JWT tokens.
+                </div>
+            </div>
+            """,
             unsafe_allow_html=True,
         )
 
+        st.markdown('<div class="back-btn-area">', unsafe_allow_html=True)
         if st.button("Back to Home", use_container_width=True):
             st.session_state["page"] = "landing"
             st.rerun()
+        st.markdown('</div>', unsafe_allow_html=True)
 
 
 # ╔═════════════════════════════════════════════════════════════════════════╗
